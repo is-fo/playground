@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Summarizer</title>
+    <style>
+        body {
+          font-family: 'Segoe UI', Roboto, sans-serif;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          margin: 40px;
+          background: #fafafa;
+          color: #333;
+        }
+
+        h2 {
+          margin-bottom: 10px;
+        }
+
+        #dropZone {
+          width: 400px;
+          height: 180px;
+          border: 2px dashed #bbb;
+          border-radius: 8px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          margin-top: 30px;
+          transition: border-color 0.2s, background 0.2s;
+          background: #fff;
+        }
+
+        #dropZone.dragover {
+          border-color: #0078d7;
+          background: #eef6ff;
+        }
+
+        label {
+          margin-top: 20px;
+          font-weight: 500;
+        }
+
+        textarea {
+          width: 400px;
+          height: 80px;
+          margin-top: 5px;
+          color: black;
+          padding: 8px;
+          border: 1px solid #ccc;
+          border-radius: 6px;
+          resize: vertical;
+          font-family: inherit;
+        }
+
+        button {
+          margin-top: 15px;
+          padding: 10px 20px;
+          border: none;
+          border-radius: 6px;
+          background: #0078d7;
+          color: white;
+          font-size: 15px;
+          cursor: pointer;
+          transition: background 0.2s;
+        }
+
+        button:hover {
+          background: #005fa3;
+        }
+
+        #summary {
+          margin-top: 30px;
+          white-space: pre-wrap;
+          width: 400px;
+          padding: 15px;
+          background: #fff;
+          border-radius: 8px;
+          box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body>
+<h2>Drop a .txt file to summarize</h2>
+<div id="dropZone">Drop file here</div>
+
+<label for="extra">Optional additional context or instructions:</label>
+<textarea id="extra" placeholder="(Optional) Add keywords you are looking for..."></textarea>
+
+<button id="submitBtn">Summarize</button>
+
+<div id="summary"></div>
+
+<script>
+    const dropZone = document.getElementById('dropZone');
+    let uploadedFile = null;
+
+    dropZone.addEventListener('dragover', e => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+
+    dropZone.addEventListener('dragleave', e => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+    });
+
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      uploadedFile = e.dataTransfer.files[0];
+      dropZone.textContent = uploadedFile.name;
+    });
+
+    document.getElementById('submitBtn').addEventListener('click', async () => {
+      if (!uploadedFile) {
+        alert('Please drop a .txt file first.');
+        return;
+      }
+
+      const extra = document.getElementById('extra').value;
+      const formData = new FormData();
+      formData.append('file', uploadedFile);
+      formData.append('extra', extra);
+
+      const res = await fetch('/summarize', { method: 'POST', body: formData });
+      const text = await res.text();
+      document.getElementById('summary').innerText = text;
+    });
+</script>
+</body>
+</html>
