@@ -3,11 +3,37 @@
 <head>
     <meta charset="UTF-8">
     <title>Viewer (PC)</title>
+    <style>
+        body {
+          font-family: Arial, sans-serif;
+          text-align: center;
+          background: #f9f9f9;
+          margin: 0;
+          padding: 20px;
+        }
+        #remoteVideo {
+          width: 400px;
+          height: 400px;
+          background: black;
+          object-fit: cover;
+          border-radius: 8px;
+          border: 2px solid #333;
+        }
+        #result {
+          margin: 15px auto 0;
+          font-size: 1.1em;
+          color: #333;
+          white-space: pre-wrap;
+          word-break: break-word;
+          max-width: 450px;
+        }
+    </style>
 </head>
 <body>
 <h2>Viewer (PC)</h2>
-<canvas id="qrcode"></canvas>
-<video id="remoteVideo" autoplay playsinline style="width:100%;"></video>
+<canvas id="qrcode"></canvas><br>
+<video id="remoteVideo" autoplay playsinline></video>
+<div id="result">Waiting for frames...</div>
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.0/build/qrcode.min.js"></script>
 <script>
@@ -17,29 +43,25 @@
     const pc = new RTCPeerConnection();
     const video = document.getElementById("remoteVideo");
     const ws = new WebSocket(SIGNAL_SERVER);
+    const resultDiv = document.getElementById("result");
 
-    // Show remote video
-    pc.ontrack = e => video.srcObject = e.streams[0];
+    pc.ontrack = e => {
+      video.srcObject = e.streams[0];
+      video.onplaying = () => startFrameLoop();
+    };
 
-    // Send ICE candidates to camera
     pc.onicecandidate = e => {
       if (e.candidate) ws.send(JSON.stringify({ candidate: e.candidate }));
     };
 
-    // Generate QR code for camera
     QRCode.toCanvas(document.getElementById("qrcode"), CAMERA_PAGE_BASE)
       .then(() => console.log("QR code generated:", CAMERA_PAGE_BASE))
       .catch(err => console.error(err));
 
-    // Handle messages from camera
     ws.onmessage = async e => {
       const data = JSON.parse(e.data);
-
       if (data.offer) {
-        // Set remote description from camera offer
         await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
-
-        // Create and send answer
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         ws.send(JSON.stringify({ answer }));
@@ -49,6 +71,41 @@
     };
 
     ws.onopen = () => console.log("Connected to signaling server, waiting for camera...");
+
+    async function captureFrame() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 400;
+      canvas.height = 400;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', 0.7);
+    }
+
+    async function sendFrameLoop() {
+      try {
+        const frameData = await captureFrame();
+        const response = await fetch('/viewer', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: frameData })
+        });
+
+        const text = await response.text();
+        resultDiv.textContent = text || "(no response)";
+      } catch (err) {
+        console.error("Error sending frame:", err);
+        resultDiv.textContent = "Error sending frame.";
+      }
+      setTimeout(sendFrameLoop, 500);
+    }
+
+    function startFrameLoop() {
+      if (!video._loopStarted) {
+        video._loopStarted = true;
+        console.log("Starting continuous frame POST loop...");
+        sendFrameLoop();
+      }
+    }
 </script>
 </body>
 </html>
