@@ -1,48 +1,48 @@
 <!DOCTYPE html>
 <html>
+<head>
+  <meta charset="UTF-8">
+  <title>Camera (Phone)</title>
+</head>
 <body>
 <h2>Camera (Phone)</h2>
 <video id="localVideo" autoplay playsinline muted style="width:100%;"></video>
 
 <script>
-  const ws = new WebSocket("wss://192.168.0.26:7000/signal");
+  const SIGNAL_SERVER = "wss://192.168.0.26:7000/signal";
+  const ws = new WebSocket(SIGNAL_SERVER);
   const pc = new RTCPeerConnection();
   const video = document.getElementById("localVideo");
 
+  // Start camera and add tracks
+  const startCamera = async () => {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    stream.getTracks().forEach(track => pc.addTrack(track, stream));
+    video.srcObject = stream;
+
+    // Once tracks are added, create offer
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    ws.send(JSON.stringify({ offer }));
+  };
+  startCamera();
+
+  // Handle ICE candidates
   pc.onicecandidate = e => {
     if (e.candidate) ws.send(JSON.stringify({ candidate: e.candidate }));
   };
 
+  // Receive answer from PC
   ws.onmessage = async e => {
     const data = JSON.parse(e.data);
-
-    if (data.offer) {
-      console.log("Offer received, starting camera...");
-      await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
-
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-      stream.getTracks().forEach(track => pc.addTrack(track, stream));
-      video.srcObject = stream;
-
-      const answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
-      ws.send(JSON.stringify({ answer }));
-      console.log("Answer sent.");
+    if (data.answer) {
+      await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
     } else if (data.candidate) {
       await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
     }
   };
 
-  // Handle URL offer if opened via QR
-  const params = new URLSearchParams(window.location.search);
-  const offerParam = params.get("offer");
-  if (offerParam) {
-    const parsedOffer = JSON.parse(decodeURIComponent(offerParam));
-    ws.addEventListener("open", () => {
-      console.log("WebSocket open, sending offer to relay...");
-      ws.send(JSON.stringify({ offer: parsedOffer }));
-    });
-  }
+  ws.onopen = () => console.log("Connected to signaling server.");
 </script>
 </body>
 </html>

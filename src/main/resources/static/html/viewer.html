@@ -1,5 +1,9 @@
 <!DOCTYPE html>
 <html>
+<head>
+    <meta charset="UTF-8">
+    <title>Viewer (PC)</title>
+</head>
 <body>
 <h2>Viewer (PC)</h2>
 <canvas id="qrcode"></canvas>
@@ -10,36 +14,41 @@
     const SIGNAL_SERVER = "wss://192.168.0.26:7000/signal";
     const CAMERA_PAGE_BASE = "https://192.168.0.26:7000/camera";
 
-    const ws = new WebSocket(SIGNAL_SERVER);
     const pc = new RTCPeerConnection();
     const video = document.getElementById("remoteVideo");
+    const ws = new WebSocket(SIGNAL_SERVER);
 
-    pc.ontrack = e => (video.srcObject = e.streams[0]);
+    // Show remote video
+    pc.ontrack = e => video.srcObject = e.streams[0];
+
+    // Send ICE candidates to camera
     pc.onicecandidate = e => {
       if (e.candidate) ws.send(JSON.stringify({ candidate: e.candidate }));
     };
 
+    // Generate QR code for camera
+    QRCode.toCanvas(document.getElementById("qrcode"), CAMERA_PAGE_BASE)
+      .then(() => console.log("QR code generated:", CAMERA_PAGE_BASE))
+      .catch(err => console.error(err));
+
+    // Handle messages from camera
     ws.onmessage = async e => {
       const data = JSON.parse(e.data);
-      if (data.answer) {
-        await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
-        console.log("Answer set");
+
+      if (data.offer) {
+        // Set remote description from camera offer
+        await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
+
+        // Create and send answer
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        ws.send(JSON.stringify({ answer }));
       } else if (data.candidate) {
         await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
       }
     };
 
-    ws.onopen = async () => {
-      console.log("WebSocket open, creating offer...");
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      ws.send(JSON.stringify({ offer }));
-
-      // Force your LAN IP into the QR code URL
-      const url = `${CAMERA_PAGE_BASE}?offer=${encodeURIComponent(JSON.stringify(offer))}`;
-      QRCode.toCanvas(document.getElementById("qrcode"), url);
-      console.log("QR generated:", url);
-    };
+    ws.onopen = () => console.log("Connected to signaling server, waiting for camera...");
 </script>
 </body>
 </html>
