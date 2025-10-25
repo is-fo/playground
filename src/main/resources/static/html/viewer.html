@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+<body>
+<h2>Viewer (PC)</h2>
+<canvas id="qrcode"></canvas>
+<video id="remoteVideo" autoplay playsinline style="width:100%;"></video>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.0/build/qrcode.min.js"></script>
+<script>
+    const SIGNAL_SERVER = "wss://192.168.0.26:7000/signal";
+    const CAMERA_PAGE_BASE = "https://192.168.0.26:7000/camera";
+
+    const ws = new WebSocket(SIGNAL_SERVER);
+    const pc = new RTCPeerConnection();
+    const video = document.getElementById("remoteVideo");
+
+    pc.ontrack = e => (video.srcObject = e.streams[0]);
+    pc.onicecandidate = e => {
+      if (e.candidate) ws.send(JSON.stringify({ candidate: e.candidate }));
+    };
+
+    ws.onmessage = async e => {
+      const data = JSON.parse(e.data);
+      if (data.answer) {
+        await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+        console.log("Answer set");
+      } else if (data.candidate) {
+        await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+      }
+    };
+
+    ws.onopen = async () => {
+      console.log("WebSocket open, creating offer...");
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      ws.send(JSON.stringify({ offer }));
+
+      // Force your LAN IP into the QR code URL
+      const url = `${CAMERA_PAGE_BASE}?offer=${encodeURIComponent(JSON.stringify(offer))}`;
+      QRCode.toCanvas(document.getElementById("qrcode"), url);
+      console.log("QR generated:", url);
+    };
+</script>
+</body>
+</html>
