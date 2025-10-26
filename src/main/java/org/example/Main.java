@@ -6,6 +6,8 @@ import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.example.controller.RouteRegistry;
 import org.example.controller.identifier.WebRTCServer;
 
+import java.net.InetAddress;
+
 public class Main {
     public static void main(String[] args) throws Exception {
         Javalin app = Javalin.create(cfg -> {
@@ -40,6 +42,8 @@ public class Main {
             });
 
         }).start("0.0.0.0", 7000);
+
+        System.out.println("Server running on: https://" + InetAddress.getLocalHost().getHostAddress() + ":7000");
 
         // Register routes and WebRTC signaling
         new RouteRegistry().registerAll(app);
