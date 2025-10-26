@@ -17,7 +17,8 @@ import java.nio.file.Path;
 
 public class ViewerPage implements WebPage {
 
-    private final String MODEL = "moondream:1.8b";
+    //private final String MODEL = "moondream:1.8b";
+    private final String MODEL = "llava-llama3:8b";
 
     @Override
     public String getPath() {
@@ -54,7 +55,7 @@ public class ViewerPage implements WebPage {
                 // Build Ollama request for vision model
                 JSONObject body = new JSONObject();
                 body.put("model", MODEL);
-                body.put("prompt", "Describe what you see in this frame");
+                body.put("prompt", "Which famous person or fictional character does this person look most like?");
                 body.put("images", new String[]{imageData});
 
                 HttpRequest request = HttpRequest.newBuilder()
@@ -79,6 +80,8 @@ public class ViewerPage implements WebPage {
                         }
                     }
                 }
+
+                System.out.println(result.toString().trim());
 
                 ctx.result(result.toString().trim());
 
